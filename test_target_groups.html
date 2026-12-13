@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Test</title>
+</head>
+<body>
+<h1>Test targetGroupsDatabase</h1>
+<pre id="output">Loading...</pre>
+
+<script src="js/core/state-manager.js"></script>
+<script src="js/core/event-bus.js"></script>
+<script src="js/core/dom-cache.js"></script>
+<script src="js/core/render-scheduler.js"></script>
+<script src="js/core/helpers.js"></script>
+<script src="js/config.js"></script>
+<script src="js/modules/storage.js"></script>
+<script>
+window.addEventListener('load', async function() {
+    await loadAllTerms();
+    const out = document.getElementById('output');
+    const data = {
+        version: window.VERSION,
+        targetGroupsDatabase: AppState.targetGroupsDatabase,
+        targetGroupsCount: (AppState.targetGroupsDatabase || []).length,
+        serviceFacultiesDatabase: AppState.serviceFacultiesDatabase,
+        serviceCoursesDatabase: AppState.serviceCoursesDatabase,
+        allTerms: Object.keys(AppState.allTerms),
+        currentTerm: AppState.currentTerm,
+        currentTermData: AppState.allTerms[AppState.currentTerm] ? {
+            hasTargetGroups: Array.isArray(AppState.allTerms[AppState.currentTerm].targetGroupsDatabase),
+            targetGroupsCount: (AppState.allTerms[AppState.currentTerm].targetGroupsDatabase || []).length,
+            targetGroups: AppState.allTerms[AppState.currentTerm].targetGroupsDatabase
+        } : 'N/A'
+    };
+    out.textContent = JSON.stringify(data, null, 2);
+});
+</script>
+</body>
+</html>

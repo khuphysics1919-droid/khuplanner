@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <!-- جلوگیری از کش مرورگر (نسخه‌ی ۴.۳.۱۰) — همیشه آخرین نسخه بارگذاری شود -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title id="appTitle">سامانه‌ی هوشمند برنامه‌ریزی درسی</title>
+    <link rel="icon" type="image/png" href="Favicon.png">
+    <link rel="stylesheet" href="style.css?v=5.0.1">
+    <!-- کتابخانه‌ها -->
+    <link rel="stylesheet" href="libs/vazirmatn/Vazirmatn-font-face.css?v=1">
+    <script src="libs/xlsx/xlsx.full.min.js?v=1"></script>
+    <script src="libs/chartjs/chart.umd.min.js?v=1"></script>
+    <script src="libs/localforage/localforage.min.js?v=1"></script>
+    <script src="libs/persian-date/persian-date.min.js?v=1"></script>
+
+    <!-- Firebase SDK (نسخه‌ی ۴.۳.۹ — همگام‌سازی ابری) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+    <!-- هسته (Core) -->
+    <script src="js/core/state-manager.js?v=5.0.1"></script>
+    <script src="js/core/event-bus.js?v=5.0.1"></script>
+    <script src="js/core/dom-cache.js?v=5.0.1"></script>
+    <script src="js/core/render-scheduler.js?v=5.0.1"></script>
+    <script src="js/core/helpers.js?v=5.0.1"></script>
+
+    <!-- پیکربندی -->
+    <script src="js/config.js?v=5.0.1"></script>
+
+    <!-- ماژول‌های اصلی -->
+    <script src="js/modules/storage.js?v=5.0.1"></script>
+    <script src="js/modules/exam.js?v=5.0.1"></script>
+    <script src="js/modules/schedule.js?v=5.0.1"></script>
+    <script src="js/modules/edit.js?v=5.0.1"></script>
+    <script src="js/modules/labs.js?v=5.0.1"></script>
+    <script src="js/modules/service.js?v=5.0.1"></script>
+    <script src="js/modules/courses-db.js?v=5.0.1"></script>
+    <script src="js/modules/stats.js?v=5.0.1"></script>
+    <script src="js/modules/student.js?v=5.0.1"></script>
+    <script src="js/modules/export.js?v=5.0.1"></script>
+    <script src="js/modules/firebase-sync.js?v=5.0.1"></script>
+
+    <!-- رابط‌های کاربری (UI) -->
+    <script src="js/ui/modal-quick-edit.js?v=5.0.1"></script>
+    <script src="js/ui/modal-settings.js?v=5.0.1"></script>
+    <script src="js/ui/modal-help.js?v=5.0.1"></script>
+    <script src="js/ui/modal-copy.js?v=5.0.1"></script>
+    <script src="js/ui/modal-message.js?v=5.0.1"></script>
+    <script src="js/ui/modal-login.js?v=5.0.1"></script>
+    <script src="js/ui/ui-helpers.js?v=5.0.1"></script>
+
+    <!-- نقطه‌ی ورود -->
+    <script src="js/main.js?v=5.0.1"></script>
+</head>
+<body>
+
+    <!-- ===== صفحه‌ی فرود (Landing) — با sessionStorage کنترل می‌شود ===== -->
+    <div id="landingPage" class="landing-page">
+        <div class="landing-overlay"></div>
+        <div class="landing-content">
+            <img src="Favicon.png" alt="برنامه‌ریزی ترم" class="landing-logo"
+                 onerror="this.style.display='none'">
+            <h1 class="landing-title">سامانه‌ی هوشمند برنامه‌ریزی درسی</h1>
+            <p class="landing-subtitle">
+                مدیریت یکپارچه‌ی برنامه‌ی هفتگی دروس دانشکده
+            </p>
+            <button id="btnLandingStart" class="landing-start-btn" type="button">
+                <span>ورود</span>
+                <span class="btn-arrow">←</span>
+            </button>
+        </div>
+        <div class="landing-footer">تهیه شده در دانشکده‌ی فیزیک — دانشگاه خوارزمی</div>
+    </div>
+
+    <!-- اسکریپت کنترل نمایش لندینگ — مستقل از main.js (نسخه‌ی ۴.۴.۰) -->
+    <script>
+        (function() {
+            var btn = document.getElementById('btnLandingStart');
+            if (btn) {
+                btn.addEventListener('click', function() {
+                    // پنهان کردن لندینگ
+                    var landing = document.getElementById('landingPage');
+                    if (landing) {
+                        landing.classList.add('landing-hidden');
+                        setTimeout(function() {
+                            landing.style.display = 'none';
+                        }, 500);
+                    }
+                    sessionStorage.setItem('khu_planner_landing_dismissed', 'true');
+
+                    // اگر کاربر وارد شده است، هیچ کاری نکن (برنامه نمایش داده می‌شود)
+                    // اگر وارد نشده، مودال ورود را باز کن
+                    var role = (typeof getCurrentUserRole === 'function') ? getCurrentUserRole() : null;
+                    if (!role) {
+                        // اگر Firebase راه‌اندازی شده و کاربر وارد نشده، مودال ورود را باز کن
+                        if (typeof openLoginModal === 'function') {
+                            setTimeout(function() {
+                                openLoginModal();
+                            }, 600);
+                        }
+                    }
+                });
+            }
+        })();
+    </script>
+
+    <!-- ===== overlay قفل برنامه — قبل از ورود نمایش داده می‌شود (نسخه‌ی ۴.۴.۰) ===== -->
+    <div id="appLockOverlay" style="display:flex; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.95); z-index:9990; flex-direction:column; justify-content:center; align-items:center; text-align:center;">
+        <img src="Favicon.png" alt="lock" style="width:80px; height:80px; margin-bottom:20px; opacity:0.8;" onerror="this.style.display='none'">
+        <h2 style="color:#fff; font-size:1.5rem; margin-bottom:10px;">🔒 برای دسترسی به برنامه باید وارد شوید</h2>
+        <p style="color:#94a3b8; font-size:0.9rem; margin-bottom:25px; max-width:400px;">این سامانه فقط برای کاربران مجاز در دسترس است. لطفاً با ایمیل و رمز عبور خود وارد شوید.</p>
+        <button onclick="openLoginModal()" class="success-btn" style="padding:12px 30px; font-size:1rem;">🔐 ورود به سامانه</button>
+    </div>
+
+    <!-- ===== مودال‌ها ===== -->
+    <!-- مودال تنظیمات -->
+    <div id="settingsModal" class="setup-modal">
+        <div class="modal-content settings-modal">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid var(--border-color); padding-bottom:8px; margin-bottom:12px;">
+                <h3 style="margin:0; border:none; color:var(--modal-title-color);">⚙️ تنظیمات اولیه</h3>
+                <button type="button" onclick="closeSettingsModal()" style="background:none; color:#64748b; font-size:1.8rem; padding:0; line-height:1; border-radius:0; cursor:pointer;">&times;</button>
+            </div>
+            <div class="settings-tabs">
+                <button class="settings-tab active" data-stab="info">🏢 اطلاعات دانشکده</button>
+                <button class="settings-tab" data-stab="terms">📂 مدیریت ترم‌ها</button>
+                <button class="settings-tab" data-stab="exam">📅 زمان‌بندی امتحانات</button>
+            </div>
+            <div id="stabInfo" class="settings-panel active-panel">
+                <div class="form-group">
+                    <label>نام دانشکده:</label>
+                    <input type="text" id="settingFacultyName" placeholder="مثال: فیزیک، ریاضی، مهندسی">
+                </div>
+                <div class="form-group">
+                    <label>سقف مجاز تعداد کلاس‌های همزمان در یک زنگ (تعداد کلاس‌های دانشکده):</label>
+                    <input type="number" id="settingMaxDensity" value="10" min="1">
+                </div>
+                <div class="form-group">
+                    <label>ضریب دروس کارشناسی ارشد و دکتری:</label>
+                    <input type="number" id="settingGradMultiplier" value="1.5" step="0.1" min="0.5" max="3">
+                </div>
+                <div class="form-group">
+                    <label>ضریب اولین بار ارائه (ارشد/دکتری):</label>
+                    <input type="number" id="settingFirstTimeMultiplier" value="2" step="0.1" min="0.5" max="3">
+                </div>
+                <div class="form-group">
+                    <label>ضریب دروس آزمایشگاهی:</label>
+                    <input type="number" id="settingLabMultiplier" value="1.3" step="0.1" min="0.5" max="3">
+                </div>
+                <div class="form-group">
+                    <label>افزایش ساعت برای درس با حل تمرین:</label>
+                    <input type="number" id="settingExerciseBonus" value="0.7" step="0.1" min="0" max="2">
+                </div>
+                <button id="saveSettingsInfoBtn" class="success-btn" style="width:100%; padding:10px; justify-content:center; font-weight:bold; margin-top:8px;">💾 ذخیره اطلاعات دانشکده</button>
+            </div>
+            <div id="stabTerms" class="settings-panel">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px;">
+                    <label style="white-space:nowrap; font-weight:500; font-size:0.9rem;">نام ترم جدید:</label>
+                    <input type="text" id="settingNewTermName" placeholder="مثلاً نیم‌سال اول ۱۴۰۱-۱۴۰۰" style="flex:2; min-width:120px; padding:8px 12px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-container); color:var(--text-main); font-size:1rem; height:38px;">
+                    <select id="settingCopyFromTerm" style="flex:1; min-width:100px; padding:8px 10px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-container); color:var(--text-main); height:38px;">
+                        <option value="">(ترم جدید خالی)</option>
+                    </select>
+                    <button id="settingCreateTermBtn" class="success-btn" style="padding:6px 16px; height:38px; white-space:nowrap;">➕ ایجاد</button>
+                </div>
+                <div id="termListContainerSettings"></div>
+            </div>
+            <div id="stabExam" class="settings-panel">
+                <h4 style="margin-top:0;">تنظیم بازه‌ی زمانی امتحانات</h4>
+                <div style="display:flex; gap:20px; flex-wrap:wrap; margin-bottom:15px;">
+                    <div class="form-group" style="flex:1;">
+                        <label>تاریخ شروع (شمسی):</label>
+                        <div style="display:flex; gap:6px;">
+                            <select id="examStartYear" class="editable-input" style="flex:1;"></select>
+                            <select id="examStartMonth" class="editable-input" style="flex:1;"></select>
+                            <select id="examStartDay" class="editable-input" style="flex:1;"></select>
+                        </div>
+                    </div>
+                    <div class="form-group" style="flex:1;">
+                        <label>تاریخ پایان (شمسی):</label>
+                        <div style="display:flex; gap:6px;">
+                            <select id="examEndYear" class="editable-input" style="flex:1;"></select>
+                            <select id="examEndMonth" class="editable-input" style="flex:1;"></select>
+                            <select id="examEndDay" class="editable-input" style="flex:1;"></select>
+                        </div>
+                    </div>
+                </div>
+                <button id="saveExamRangeBtn" class="success-btn" style="width:100%; justify-content:center;">💾 ذخیره بازه‌ی امتحانات</button>
+                <div id="examRangeStatus" style="margin-top:10px; font-size:0.85rem; color:#16a34a; text-align:center;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- مودال کمک -->
+    <div id="helpModal" class="setup-modal">
+        <div class="modal-content" style="width:800px; max-height:100vh; overflow-y:auto;">
+            <h3 id="helpModalTitle">راهنمای بارگذاری فایل اکسل</h3>
+            <p id="helpModalBody" style="font-size:0.85rem; line-height:1.6; color:var(--text-main); text-align:justify;"></p>
+            <div id="helpModalSample" class="sample-box"></div>
+            <button onclick="closeHelpModal()" class="export-btn" style="width:100%; padding:10px; justify-content:center; margin-top:15px; font-weight:bold;">متوجه شدم</button>
+        </div>
+    </div>
+
+    <!-- مودال ویرایش سریع -->
+    <div id="quickEditModal" class="setup-modal" style="display:none; align-items:center; justify-content:center; z-index:1100;">
+        <div class="modal-content" style="width:520px; max-height:90vh; overflow-y:auto; padding:20px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid var(--border-color); padding-bottom:10px; margin-bottom:15px;">
+                <h3 id="quickModalTitle" style="margin:0; border:none; font-size:1.1rem; color:var(--sidebar-title);">مدیریت مستقل درس زنگ</h3>
+            </div>
+
+            <!-- فیلدهای مخفی -->
+            <input type="hidden" id="qmDay">
+            <input type="hidden" id="qmTime">
+            <input type="hidden" id="qmCourseIndex">
+            <input type="hidden" id="qmSourceTable">
+            <input type="hidden" id="qmSelectedProfName">
+            <input type="hidden" id="qmOriginalDegree">
+            <input type="hidden" id="qmOriginalGroup">
+            <input type="hidden" id="qmOriginalCourseIndex">
+
+            <!-- گروه مقصد -->
+            <div class="form-group" id="qmTargetGroupWrapper" style="margin-bottom:12px;">
+                <label style="font-weight:bold; color:#b45309;">👥 مقطع و گروه درسی دانشجویی مقصد:</label>
+                <select id="qmTargetGroupSelect" class="editable-input">
+                    <option value="">-- انتخاب مقطع و گروه --</option>
+                </select>
+            </div>
+
+            <!-- نام درس -->
+            <div class="form-group" style="margin-bottom:12px;">
+                <label style="font-weight:bold;">📚 نام درس:</label>
+                <input type="text" id="qmCourseName" class="editable-input" style="text-align:right;" placeholder="نام درس را انتخاب یا تایپ کنید..." list="qmCourseNameList" autocomplete="off">
+                <datalist id="qmCourseNameList"></datalist>
+                <div style="font-size:0.7rem; color:#64748b; margin-top:3px;">💡 می‌توانید از لیست کشویی انتخاب کنید یا نام جدید تایپ کنید.</div>
+            </div>
+
+            <!-- استاد و واحد -->
+            <div style="display:flex; gap:10px; margin-bottom:12px;">
+                <div class="form-group" style="flex:1;">
+                    <label style="font-weight:bold;">👤 استاد مدرس:</label>
+                    <select id="qmProfSelect" class="editable-input"></select>
+                </div>
+                <div class="form-group" style="width:90px; flex-shrink:0;">
+                    <label style="font-weight:bold;">💎 تعداد واحد:</label>
+                    <select id="qmUnitSelect" class="editable-input"></select>
+                </div>
+            </div>
+
+            <!-- تعداد دانشجو -->
+            <div class="form-group" style="margin-bottom:15px;">
+                <label style="font-weight:bold;">👥 تعداد تخمینی دانشجویان (مبنای ظرفیت کلاس):</label>
+                <select id="qmStudentCountSelect" class="editable-input"></select>
+                <span id="qmTotalStudentHint" style="font-size:0.7rem; color:#2563eb; display:block; margin-top:4px;"></span>
+            </div>
+
+            <!-- چک‌باکس‌ها -->
+            <div style="display:flex; flex-wrap:wrap; gap:12px; margin-bottom:15px; padding:10px; background:var(--bg-toolbar); border-radius:10px;">
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:0.85rem;">
+                    <input type="checkbox" id="qmHasExercise"> با حل تمرین
+                </label>
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:0.85rem;">
+                    <input type="checkbox" id="qmIsLab"> 🧪 آزمایشگاه
+                </label>
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:0.85rem; color:#b45309;">
+                    <input type="checkbox" id="qmIsFirstTime"> اولین بار (ارشد/دکتری)
+                </label>
+            </div>
+
+            <!-- امتحان -->
+            <div style="display:flex; gap:12px; margin-bottom:15px; flex-wrap:wrap;">
+                <div class="form-group" style="flex:3; min-width:200px;">
+                    <label style="font-weight:bold;">📅 تاریخ امتحان (شمسی):</label>
+                    <div style="display:flex; gap:6px;">
+                        <select id="qmExamYear" class="editable-input" style="flex:1;"></select>
+                        <select id="qmExamMonth" class="editable-input" style="flex:1;"></select>
+                        <select id="qmExamDay" class="editable-input" style="flex:1;"></select>
+                    </div>
+                </div>
+                <div class="form-group" style="flex:1; min-width:120px;">
+                    <label style="font-weight:bold;">⏰ ساعت امتحان:</label>
+                    <select id="qmExamTime" class="editable-input">
+                        <option value="">انتخاب ساعت</option>
+                    </select>
+                </div>
+                <div class="form-group" style="flex:1; min-width:120px;">
+                    <label style="font-weight:bold;">🏛️ مکان امتحان:</label>
+                    <select id="qmExamLocation" class="editable-input">
+                        <option value="">انتخاب کلاس</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- جلسه اول -->
+            <div style="margin-top:15px; padding:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <label style="font-weight:bold; color:#2563eb;">🔄 مشخصات جلسه اول:</label>
+                    <button type="button" id="qmClearSession1Btn" class="danger-btn" style="padding:2px 8px; font-size:0.75rem; min-height:auto; border-radius:6px;">حذف این جلسه</button>
+                </div>
+                <div style="display:flex; gap:8px; margin-bottom:8px;">
+                    <select id="qmDay1" class="editable-input" style="flex:1;"></select>
+                    <select id="qmTime1" class="editable-input" style="flex:1;"></select>
+                </div>
+                <select id="qmClass1" class="editable-input" disabled></select>
+            </div>
+
+            <!-- جلسه دوم -->
+            <div style="margin-top:15px; padding:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <label style="font-weight:bold; color:#10b981;">🔄 مشخصات جلسه دوم:</label>
+                    <button type="button" id="qmClearSession2Btn" class="danger-btn" style="padding:2px 8px; font-size:0.75rem; min-height:auto; border-radius:6px;">حذف این جلسه</button>
+                </div>
+                <div style="display:flex; gap:8px; margin-bottom:8px;">
+                    <select id="qmDay2" class="editable-input" style="flex:1;"></select>
+                    <select id="qmTime2" class="editable-input" style="flex:1;"></select>
+                </div>
+                <select id="qmClass2" class="editable-input" disabled></select>
+            </div>
+
+            <!-- دکمه‌ها -->
+            <div style="display:flex; gap:10px; margin-top:20px; flex-wrap:wrap;">
+                <button id="qmSaveBtn" class="success-btn" style="flex:2; justify-content:center; font-weight:bold; padding:10px; border-radius:10px;">💾 ثبت و ذخیره تغییرات</button>
+                <button id="qmDeleteBtn" class="danger-btn" style="flex:1; justify-content:center; font-weight:bold; padding:10px; border-radius:10px;">🗑️ حذف کامل درس</button>
+                <button onclick="closeQuickEditModal()" class="info-btn" style="flex:1; justify-content:center; font-weight:bold; padding:10px; border-radius:10px; background:#64748b;">❌ بستن</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- مودال کپی درس از گروه دیگر -->
+    <div id="copyCourseFromOtherModal" class="setup-modal">
+        <div class="modal-content" style="width:550px; max-height:90vh; overflow-y:auto;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid var(--border-color); padding-bottom:10px; margin-bottom:15px;">
+                <h3 style="margin:0; border:none; font-size:1.1rem; color:var(--sidebar-title);">📋 کپی درس از گروه دیگر</h3>
+                <button type="button" onclick="closeCopyFromOtherModal()" style="background:none; color:#64748b; font-size:1.5rem; padding:0; line-height:1; border-radius:0; cursor:pointer;">&times;</button>
+            </div>
+            <div class="form-group">
+                <label>📌 درس مبدأ (منبع):</label>
+                <select id="copyFromOtherSourceSelect" class="editable-input">
+                    <option value="">-- انتخاب درس منبع --</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>📌 گروه مقصد:</label>
+                <select id="copyFromOtherTargetSelect" class="editable-input">
+                    <option value="">-- انتخاب مقطع و گروه مقصد --</option>
+                </select>
+            </div>
+            <div id="copyFromOtherPreview" class="copy-preview-box" style="display:none;">
+                <strong>پیش‌نمایش:</strong>
+                <div id="copyFromOtherPreviewContent"></div>
+            </div>
+            <button id="copyFromOtherExecuteBtn" class="success-btn" style="width:100%; justify-content:center; padding:12px; font-weight:bold; margin-top:8px;">✅ کپی کن</button>
+        </div>
+    </div>
+
+    <!-- مودال افزودن دانشجو -->
+    <div id="addStudentModal" class="setup-modal" style="display:none;">
+        <div class="modal-content" style="width:400px;">
+            <h3>➕ افزودن دانشجو به درس</h3>
+            <div class="form-group"><label>نام و نام خانوادگی:</label><input type="text" id="studentNameInput" placeholder="مثال: احمد رضایی"></div>
+            <div class="form-group"><label>شماره دانشجویی (اختیاری، فقط عدد):</label><input type="text" id="studentCodeInput" placeholder="مثال: ۹۸۱۲۳۴۵۶" oninput="this.value = this.value.replace(/[^۰-۹0-9]/g, '')"></div>
+            <button id="confirmAddStudentBtn" class="success-btn" style="width:100%; margin-top:10px;">➕ افزودن</button>
+            <button onclick="closeAddStudentModal()" class="danger-btn" style="width:100%; margin-top:8px;">انصراف</button>
+        </div>
+    </div>
+
+    <!-- ===== مودال نمایش جدول و خروجی ===== -->
+    <div id="tablePreviewModal" class="setup-modal" style="display:none; z-index:10000;">
+        <div class="modal-content" style="width:95%; max-width:1200px; max-height:90vh; overflow-y:auto; padding:20px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid var(--border-color); padding-bottom:10px; margin-bottom:15px; flex-wrap:wrap; gap:8px;">
+                <h3 id="tablePreviewTitle" style="margin:0; border:none; color:var(--modal-title-color); font-size:1.1rem;">عنوان جدول</h3>
+                <button type="button" onclick="closeTablePreviewModal()" style="background:none; color:#64748b; font-size:1.8rem; padding:0; line-height:1; border-radius:0; cursor:pointer; width:36px; height:36px; display:flex; align-items:center; justify-content:center;">&times;</button>
+            </div>
+            <div id="tablePreviewContent" style="overflow-x:auto; padding:5px 0; max-height:65vh; overflow-y:auto;"></div>
+            <div style="display:flex; gap:12px; justify-content:center; margin-top:15px; padding-top:15px; border-top:2px solid var(--border-color); flex-wrap:wrap;">
+                <button id="previewExportExcelBtn" class="export-btn">📊 خروجی اکسل</button>
+                <button id="previewExportWordBtn" class="word-btn">📝 خروجی ورد</button>
+                <button onclick="closeTablePreviewModal()" class="danger-btn">❌ بستن</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== محتوای اصلی ===== -->
+    <div class="container">
+        <div class="header">
+            <div class="header-row1">
+                <div class="header-left-part">
+                    <img src="khuLogo.png" alt="لوگو دانشگاه" class="logo" onerror="this.style.display='none'">
+                    <div class="title-container" id="mainHeaderTitle">
+                        سامانه‌ی برنامه‌ریزی درسی
+                        <span class="title-subtext" id="mainHeaderSubTitle"></span>
+                        <span id="versionBadge" class="version-badge"></span>
+                    </div>
+                </div>
+                <div class="header-right-part">
+                    <button type="button" id="btnShowLanding" class="header-link-btn" title="نمایش دوباره‌ی صفحه‌ی فرود">🏠 خانه</button>
+                    <button type="button" id="btnCloudLogin" class="header-link-btn" title="ورود به فضای ابری" style="display:none;">🔐 ورود</button>
+                    <button type="button" id="btnCloudPublish" class="header-link-btn" title="انتشار در فضای ابری" style="display:none;">🌐 انتشار</button>
+                    <span id="cloudUserBadge" style="display:none; background:rgba(16,185,129,0.3); padding:2px 8px; border-radius:4px; font-size:0.8rem;"></span>
+                    <span class="auto-save-indicator" id="autoSaveIndicator" style="color: white !important; opacity: 1 !important;"></span>
+                </div>
+            </div>
+            <div class="header-row2">
+                <button class="edit-info-btn" onclick="openSettingsModal()" style="background:rgba(255,255,255,0.25); border-color:rgba(255,255,255,0.5);">⚙️ تنظیمات اولیه</button>
+                <button class="edit-info-btn khu-btn-save" onclick="exportToKHUFile()">💾 ذخیره فایل (.khu)</button>
+                <button class="edit-info-btn khu-btn-load" onclick="document.getElementById('khuFileInput').click()">📂 بارگذاری فایل (.khu)</button>
+                <input type="file" id="khuFileInput" accept=".khu" style="display:none" onchange="importFromKHUFile(event)">
+                <div class="term-select-container">
+                    📂 ترم:
+                    <select id="termSelector" class="term-select"><option value="">(انتخاب ترم)</option></select>
+                </div>
+                <div class="theme-select-container">
+                    🎨 تم:
+                    <select id="themeSelect" class="theme-select">
+                        <option value="default">آبی</option>
+                        <option value="dark">تاریک</option>
+                        <option value="emerald">سبز</option>
+                        <option value="crimson">زرشکی</option>
+                        <option value="slate-blue">سرمه‌ای</option>
+                    </select>
+                </div>
+            </div>
+            <div class="active-term-bar">
+                <span class="active-term-label">📌 نیم‌سال فعال:</span>
+                <span id="activeTermDisplay" class="active-term-value">(هیچ ترمی انتخاب نشده)</span>
+            </div>
+        </div>
+
+        <div class="main-tabs">
+            <button class="main-tab active" data-tab="combined">برنامه‌ی هفتگی استادان و دانشجویان</button>
+            <button class="main-tab" data-tab="stats">📊 جدول حضور استادان و تراکم کلاس‌ها</button>
+            <button class="main-tab" data-tab="labs">🧪 برنامه‌ی آزمایشگاه‌ها</button>
+            <button class="main-tab" data-tab="service">🎓 دروس سرویسی</button>
+            <button class="main-tab" data-tab="coursesDb">📚 دیتابیس درس‌ها</button>
+            <button class="main-tab" data-tab="edit">ویرایش درس‌ها و کلاس‌ها</button>
+        </div>
+
+        <div id="combinedPanel" class="content-panel active-panel">
+            <div class="two-columns">
+                <div class="col">
+                    <h3>برنامه هفتگی استادان</h3>
+                    <div class="toolbar">
+                        <label>انتخاب استاد: </label>
+                        <select id="profSelect" class="editable-input" style="width:auto; display:inline-block; margin:0 6px;"></select>
+                        <button id="exportProfExcel" class="export-btn">📊 پیش‌نمایش برنامه‌ی استاد</button>
+                        <button id="exportAllProfsWord" class="success-btn">📚 پیش‌نمایش برنامه‌ی هفتگی همه‌ی استادان</button>
+                    </div>
+                    <div id="profSchedule"></div>
+                </div>
+                <div class="col">
+                    <h3>برنامه هفتگی گروه‌های درسی دانشجویی</h3>
+                    <div class="toolbar">
+                        <label>انتخاب گروه درسی: </label>
+                        <select id="studentGroupSelect" class="editable-input" style="width:auto; display:inline-block; margin:0 6px;"></select>
+                        <button id="exportGroupExcel" class="export-btn">📊 پیش‌نمایش برنامه‌ی گروه</button>
+                        <button id="exportAllGroupsWord" class="success-btn">📚 پیش‌نمایش برنامه‌ی هفتگی همه‌ی گروه‌های آموزش</button>
+                    </div>
+                    <div>
+                        <button id="copyFromOtherBtn" class="info-btn" style="background:#6b21a5;">📋 کپی درس از گروه دیگر</button>
+                    </div>
+                    <div id="studentScheduleDisplay"></div>
+                </div>
+            </div>
+            <div class="toolbar" style="margin-top:10px; flex-wrap:wrap; gap:8px;">
+                <button id="exportDaysReportWord" class="word-btn">📅 پیش‌نمایش گزارش روزانه</button>
+                <button id="exportExamWordBtn" class="word-btn" style="background:#b45309; color:#fff;">📅 پیش‌نمایش روزانه‌ی برنامه‌ی امتحانات</button>
+                <button id="exportGroupExamWord" class="word-btn" style="background:#6b21a5; color:#fff;">📅 پیش‌نمایش برنامه‌ی امتحانات گروه‌ها</button>
+                <button id="exportProfExamWord" class="word-btn" style="background:#2563eb; color:#fff;">📅 پیش‌نمایش برنامه‌ی امتحانات استادان</button>
+            </div>
+            <div class="report-section">
+                <h3 style="text-align:center; color:var(--sidebar-title);">برنامه کلاس‌ها بر اساس روزهای هفته</h3>
+                <div id="daysReportPreview"></div>
+            </div>
+            <div style="margin-top:30px; border-top:2px solid var(--border-color); padding-top:20px;">
+                <h3 style="text-align:center; color:var(--sidebar-title);">📅 برنامه‌ی امتحانات (همه‌ی گروه‌ها)</h3>
+                <div id="examScheduleDisplay"></div>
+            </div>
+        </div>
+
+        <div id="statsPanel" class="content-panel">
+            <h2 style="text-align:center;">📊 جدول حضور استادان و تراکم کلاس‌ها در روزهای هفته</h2>
+            <div class="stats-grid">
+                <div class="stats-card">
+                    <h4>📋 وضعیت تدریس و حضور استادان</h4>
+                    <div style="max-height:400px; overflow-y:auto;">
+                        <table class="stats-table">
+                            <thead><tr><th>نام استاد</th><th>مجموع واحدها</th><th>ساعت معادل تدریس</th><th>تعداد درس</th><th>تعداد روزهای حضور</th></tr></thead>
+                            <tbody id="profStatsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="stats-card">
+                    <h4>⏳ تراکم تشکیل کلاس‌ها در طول هفته</h4>
+                    <table class="stats-table" id="densityTable">
+                        <thead><tr><th>ایام هفته</th><th>۷:۳۰ تا ۸:۴۵</th><th>۹:۰۰ تا ۱۰:۱۵</th><th>۱۰:۳۰ تا ۱۱:۴۵</th><th>۱۳:۰۰ تا ۱۴:۱۵</th><th>۱۴:۳۰ تا ۱۵:۴۵</th><th>۱۶:۰۰ تا ۱۷:۱۵</th><th>کل روز</th></tr></thead>
+                        <tbody id="timeStatsTableBody"></tbody>
+                    </table>
+                    <div class="chart-container">
+                        <canvas id="densityChart" width="400" height="200" style="max-width:100%; height:auto;"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="stats-card" style="margin-top:20px;">
+                <h4>📊 تراکم امتحانات بر اساس تاریخ و ساعت</h4>
+                <div id="examDensityStats"></div>
+            </div>
+        </div>
+
+        <div id="labsPanel" class="content-panel">
+            <h2 style="text-align:center;">🧪 برنامه‌ی هفتگی آزمایشگاه‌ها</h2>
+            <p style="text-align:center; color:#64748b; margin-top:-8px; margin-bottom:16px; font-size:0.9rem;">
+                یک آزمایشگاه را انتخاب کنید تا برنامه‌ی هفتگی آن را ببینید. هر خانه شامل نام درس، نام استاد و تعداد دانشجویان است.
+            </p>
+            <div class="toolbar" style="justify-content:center; gap:8px; flex-wrap:wrap;">
+                <label>انتخاب آزمایشگاه: </label>
+                <select id="labSelect" class="editable-input" style="width:auto; display:inline-block; margin:0 6px;" onchange="onLabSelectChange()"></select>
+                <button id="exportLabsExcelBtn" class="export-btn">📊 خروجی اکسل همه‌ی آزمایشگاه‌ها</button>
+                <button id="exportLabsWordBtn" class="word-btn">📄 خروجی Word همه‌ی آزمایشگاه‌ها</button>
+            </div>
+            <div id="labScheduleDisplay"></div>
+            <div id="labSummaryDisplay"></div>
+        </div>
+
+        <div id="servicePanel" class="content-panel">
+            <h2 style="text-align:center;">🎓 دروس سرویسی</h2>
+            <p style="text-align:center; color:#64748b; margin-top:-8px; margin-bottom:16px; font-size:0.9rem;">
+                دروس سرویسی برای دانشکده‌های دیگر. یک دانشکده‌ی مقصد را انتخاب کنید تا برنامه‌ی هفتگی آن را ببینید.
+                هر خانه شامل نام درس، استاد، تعداد دانشجو، واحد و گروه مبدأ است.
+            </p>
+            <div class="toolbar" style="justify-content:center; gap:8px; flex-wrap:wrap;">
+                <label>انتخاب دانشکده‌ی مقصد: </label>
+                <select id="serviceFacultySelect" class="editable-input" style="width:auto; display:inline-block; margin:0 6px;" onchange="onServiceFacultySelectChange()"></select>
+            </div>
+            <div id="serviceScheduleDisplay"></div>
+            <div id="serviceSummaryDisplay"></div>
+        </div>
+
+        <div id="coursesDbPanel" class="content-panel">
+            <h2 style="text-align:center;">📚 دیتابیس درس‌ها</h2>
+            <p style="text-align:center; color:#64748b; margin-top:-8px; margin-bottom:16px; font-size:0.9rem;">
+                دروس پایه، الزامی، اختیاری و عمومی. می‌توانید از فایل اکسل بارگذاری کنید یا دستی اضافه/ویرایش کنید.
+                <br>هنگام ساخت درس جدید در آزمایشگاه یا سرویسی، نام درس از این دیتابیس انتخاب می‌شود.
+            </p>
+            <div class="toolbar" style="justify-content:center; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+                <input type="file" id="coursesExcelUpload" accept=".xlsx, .xls" style="display:none;">
+                <button class="export-btn" onclick="document.getElementById('coursesExcelUpload').click()">📊 بارگذاری اکسل دروس</button>
+                <button class="success-btn" onclick="openAddCourseInDbModal()">➕ افزودن درس جدید</button>
+                <button class="word-btn" onclick="exportCoursesDbToExcel()">📥 خروجی اکسل دیتابیس</button>
+                <button class="danger-btn" onclick="clearCoursesDb()">🗑️ پاک‌سازی دیتابیس</button>
+                <button class="info-btn" onclick="openHelpModal('coursesDb')">❓ راهنما</button>
+                <span style="margin-right:auto; padding:8px 14px; background:var(--bg-toolbar); border-radius:8px; font-weight:600;">
+                    تعداد: <span id="coursesDbCount">۰ درس</span>
+                </span>
+            </div>
+            <div id="coursesDbDisplay"></div>
+        </div>
+
+        <div id="editPanel" class="content-panel">
+            <div class="edit-actions">
+                <button id="saveAllDataBtn" class="success-btn">💾 ذخیره نهایی تغییرات در مرورگر</button>
+                <button id="clearSelectedTermBtn" class="danger-btn">🗑️ پاکسازی داده‌ها</button>
+            </div>
+            <div class="section-title">🏢 مرحله‌ی ۱: تعریف محل تشکیل کلاس‌ها و ظرفیت آن‌ها</div>
+            <div class="compact-edit-row">
+                <div class="form-group"><label>شماره یا نام کلاس جدید</label><input type="text" id="newClassNameInput" class="editable-input" placeholder="مثال: ۱۰۱"></div>
+                <div class="form-group"><label>ظرفیت کلاس (صندلی)</label><input type="number" id="newClassCapacityInput" class="editable-input" placeholder="مثال: ۲۵"></div>
+                <button id="addClassBtn" class="success-btn">➕ ثبت و ایجاد کلاس</button>
+                <input type="file" id="classExcelUpload" accept=".xlsx, .xls" style="display:none;">
+                <button class="export-btn" onclick="document.getElementById('classExcelUpload').click()">📊 بارگذاری اکسل کلاس‌ها</button>
+                <button class="info-btn" onclick="openHelpModal('class')">❓ راهنما</button>
+            </div>
+            <div id="classesChipContainer" class="groups-chip-container"></div>
+
+            <div class="section-title">🧪 مرحله‌ی ۲: مدیریت آزمایشگاه‌ها</div>
+            <div class="compact-edit-row">
+                <div class="form-group"><label>نام آزمایشگاه جدید</label><input type="text" id="newLabNameInput" class="editable-input" placeholder="مثال: آزمایشگاه لیزر"></div>
+                <button id="addLabBtn" class="success-btn">➕ افزودن آزمایشگاه</button>
+                <button class="info-btn" onclick="openHelpModal('lab')">❓ راهنما</button>
+            </div>
+            <div id="labsChipContainer" class="groups-chip-container"></div>
+
+            <div class="section-title">🎓 مرحله‌ی ۳: مدیریت دانشکده‌های مقصد و گروه‌های مقصد (دروس سرویسی)</div>
+            <div class="compact-edit-row">
+                <div class="form-group"><label>نام دانشکده‌ی مقصد جدید</label><input type="text" id="newServiceFacultyInput" class="editable-input" placeholder="مثال: دانشکده هنر"></div>
+                <button id="addServiceFacultyBtn" class="success-btn">➕ افزودن دانشکده</button>
+                <button class="info-btn" onclick="openHelpModal('service')">❓ راهنما</button>
+            </div>
+            <div id="serviceFacultiesChipContainer" class="groups-chip-container"></div>
+
+            <div class="compact-edit-row" style="margin-top:14px;">
+                <div class="form-group">
+                    <label>دانشکده‌ی مقصد</label>
+                    <select id="newTargetGroupFacultySelect" class="editable-input"></select>
+                </div>
+                <div class="form-group"><label>نام گروه مقصد جدید</label><input type="text" id="newTargetGroupInput" class="editable-input" placeholder="مثال: برق، مکانیک، شیمی ۱"></div>
+                <button id="addTargetGroupBtn" class="success-btn">➕ افزودن گروه مقصد</button>
+            </div>
+            <div id="targetGroupsChipContainer" class="groups-chip-container"></div>
+
+            <div class="section-title">📚 مرحله‌ی ۴: مدیریت دروس سرویسی</div>
+            <div class="compact-edit-row">
+                <div class="form-group"><label>نام درس سرویسی جدید</label><input type="text" id="newServiceCourseNameInput" class="editable-input" placeholder="مثال: فیزیک عمومی ۳"></div>
+                <div class="form-group"><label>تعداد واحد (اختیاری)</label><input type="number" id="newServiceCourseUnitInput" class="editable-input" placeholder="۳" min="1" max="10" step="0.5"></div>
+                <button id="addServiceCourseBtn" class="success-btn">➕ افزودن درس سرویسی</button>
+            </div>
+            <div id="serviceCoursesChipContainer" class="groups-chip-container"></div>
+
+            <div class="section-title">👥 مرحله‌ی ۵: مدیریت گروه‌های درسی دانشکده</div>
+            <div class="compact-edit-row">
+                <div class="form-group"><label>مقطع تحصیلی</label><select id="editDegreeSelect" class="editable-input"><option value="کارشناسی">کارشناسی</option><option value="کارشناسی ارشد">کارشناسی ارشد</option><option value="دکتری">دکتری</option></select></div>
+                <div class="form-group"><label>گروه درسی جدید (ورودی/گرایش)</label><input type="text" id="newGroupNameInput" class="editable-input" placeholder="نام گروه درسی"></div>
+                <button id="addGroupBtn" class="success-btn">➕ ایجاد گروه درسی</button>
+                <input type="file" id="groupExcelUpload" accept=".xlsx, .xls" style="display:none;">
+                <button class="export-btn" onclick="document.getElementById('groupExcelUpload').click()">📊 بارگذاری اکسل گروه‌های درسی</button>
+                <button class="info-btn" onclick="openHelpModal('group')">❓ راهنما</button>
+            </div>
+            <div id="groupsChipContainer" class="groups-chip-container"></div>
+
+            <div class="section-title">👤 مرحله‌ی ۶: مدیریت استادان</div>
+            <div class="compact-edit-row">
+                <div class="form-group"><label>نام استاد جدید</label><input type="text" id="newProfNameInput" class="editable-input" placeholder="مثال: دکتر احمدی"></div>
+                <div class="form-group"><label>ایمیل استاد (اختیاری)</label><input type="email" id="newProfEmailInput" class="editable-input" placeholder="مثال: ahmadi@khu.ac.ir" style="text-align:left; direction:ltr;"></div>
+                <button id="addProfBtn" class="success-btn">➕ افزودن نام استاد</button>
+                <input type="file" id="profExcelUpload" accept=".xlsx, .xls" style="display:none;">
+                <button class="export-btn" onclick="document.getElementById('profExcelUpload').click()">📊 بارگذاری اکسل استادان</button>
+                <button class="info-btn" onclick="openHelpModal('prof')">❓ راهنما</button>
+            </div>
+            <div id="profsChipContainer" class="groups-chip-container"></div>
+
+            <div class="section-title">📘 مرحله‌ی ۷: تنظیم و زمان‌بندی درس‌ها</div>
+            <div class="compact-edit-row">
+                <div class="form-group"><label>مقطع تحصیلی:</label><select id="editCourseDegreeSelect" class="editable-input"><option value="کارشناسی">کارشناسی</option><option value="کارشناسی ارشد">کارشناسی ارشد</option><option value="دکتری">دکتری</option></select></div>
+                <div class="form-group"><label>گروه درسی:</label><select id="editGroupSelect" class="editable-input"></select></div>
+                <button id="addCourseFromEdit" class="success-btn">📘 افزودن سطر درس جدید</button>
+                <input type="file" id="importCoursesExcelInput" accept=".xlsx, .xls" style="display:none;">
+                <button id="importCoursesExcelBtn" class="info-btn">📥 بارگذاری اکسل درس‌ها</button>
+                <button class="info-btn" onclick="openHelpModal('course')">❓ راهنما</button>
+            </div>
+            <div style="overflow-x:auto;">
+                <table class="editable-table">
+                    <thead>
+                        <tr>
+                            <th>نام درس</th><th>نام استاد</th><th>تعداد واحد</th><th>تعداد دانشجو</th>
+                            <th>نوع درس</th><th>🎓 سرویسی</th><th>روز جلسه اول</th><th>زمان جلسه اول</th><th>کلاس جلسه اول</th>
+                            <th>روز جلسه دوم</th><th>زمان جلسه دوم</th><th>کلاس جلسه دوم</th>
+                            <th>تاریخ امتحان</th><th>دانشجویان</th><th>عملیات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="editTableBody"></tbody>
+                </table>
+            </div>
+            <div id="emptyEditMessage" class="info-msg" style="display:none;">هنوز هیچ درسی تعریف نشده است.</div>
+        </div>
+
+        <div class="footer" id="footerText">تهیه شده در دانشکده فیزیک - دانشگاه خوارزمی | <span id="footerVersion"></span> (برای اصلاح و بهینه‌سازی این نسخه از هوش مصنوعی استفاده شده است)</div>
+    </div>
+
+    <!-- ===== نشانگر بارگذاری ===== -->
+    <div id="loadingOverlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:9998; justify-content:center; align-items:center; backdrop-filter:blur(4px);">
+        <div style="background:var(--bg-container); padding:30px 40px; border-radius:20px; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.3);">
+            <div style="font-size:3rem; margin-bottom:10px;">⏳</div>
+            <div style="font-size:1.2rem; font-weight:600; color:var(--text-main);">در حال پردازش...</div>
+            <div style="margin-top:15px; width:200px; height:4px; background:var(--border-color); border-radius:4px; overflow:hidden; margin-left:auto; margin-right:auto;">
+                <div id="loadingProgressBar" style="width:0%; height:100%; background:var(--btn-primary); border-radius:4px; transition:width 0.3s;"></div>
+            </div>
+            <div style="margin-top:8px; font-size:0.8rem; color:var(--text-main); opacity:0.7;">لطفاً صبر کنید...</div>
+        </div>
+    </div>
+
+    <!-- ===== مودال پیام‌های سیستم ===== -->
+    <div id="systemMessageModal" class="system-modal" style="display:none;">
+        <div class="system-modal-overlay"></div>
+        <div class="system-modal-content">
+            <div class="system-modal-icon" id="systemModalIcon">📢</div>
+            <h3 id="systemModalTitle">پیام</h3>
+            <p id="systemModalMessage">متن پیام</p>
+            <div class="system-modal-actions" id="systemModalActions">
+                <button id="systemModalConfirmBtn" class="success-btn">تأیید</button>
+                <button id="systemModalCancelBtn" class="danger-btn" style="display:none;">انصراف</button>
+            </div>
+            <div class="system-modal-input" id="systemModalInputContainer" style="display:none;">
+                <input type="text" id="systemModalInput" placeholder="مقدار را وارد کنید..." class="editable-input">
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== مودال افزودن درس آزمایشگاهی (نسخه‌ی ۴.۲.۰) ===== -->
+    <div id="addLabCourseModal" class="setup-modal" style="display:none;">
+        <div class="modal-content" style="max-width:560px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid var(--border-color); padding-bottom:8px; margin-bottom:12px;">
+                <h3 style="margin:0; color:var(--modal-title-color);">🧪 افزودن درس آزمایشگاهی</h3>
+                <button type="button" onclick="closeAddLabCourseModal()" style="background:none; color:#64748b; font-size:1.8rem; padding:0; line-height:1; cursor:pointer;">&times;</button>
+            </div>
+            <input type="hidden" id="almLabName">
+            <input type="hidden" id="almDay">
+            <input type="hidden" id="almTime">
+            <div style="background:linear-gradient(135deg, #d1fae5, #a7f3d0); padding:10px 14px; border-radius:8px; margin-bottom:14px; color:#065f46;">
+                <div style="font-weight:700; font-size:1.05rem;" id="almLabDisplay">🧪 —</div>
+                <div style="font-size:0.85rem; margin-top:4px;" id="almSlotDisplay">—</div>
+            </div>
+            <input type="hidden" id="almCourseName" value="">
+            <input type="hidden" id="almCustomName" value="">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="form-group">
+                    <label>استاد *</label>
+                    <select id="almProf" class="editable-input"></select>
+                </div>
+                <div class="form-group">
+                    <label>تعداد واحد *</label>
+                    <select id="almUnitCount" class="editable-input">
+                        <option value="1">۱ واحد</option>
+                        <option value="1.5">۱.۵ واحد</option>
+                        <option value="2">۲ واحد</option>
+                        <option value="3">۳ واحد</option>
+                    </select>
+                </div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="form-group">
+                    <label>مقطع *</label>
+                    <select id="almDegree" class="editable-input"></select>
+                </div>
+                <div class="form-group">
+                    <label>گروه درسی *</label>
+                    <select id="almGroup" class="editable-input"></select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>تعداد دانشجو *</label>
+                <select id="almStudentCount" class="editable-input"></select>
+            </div>
+            <div style="display:flex; gap:8px; margin-top:16px;">
+                <button type="button" onclick="saveNewLabCourse()" class="success-btn" style="flex:1; padding:10px;">💾 ذخیره درس</button>
+                <button type="button" onclick="closeAddLabCourseModal()" class="danger-btn" style="padding:10px 20px;">انصراف</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== مودال افزودن درس سرویسی (نسخه‌ی ۴.۳.۶ — با فیلد دانشکده و گروه وابسته) ===== -->
+    <div id="addServiceCourseModal" class="setup-modal" style="display:none;">
+        <div class="modal-content service-course-modal-content" style="max-width:880px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid var(--border-color); padding-bottom:8px; margin-bottom:14px; position:sticky; top:0; background:var(--bg-container); z-index:2;">
+                <h3 style="margin:0; color:var(--modal-title-color);">🎓 افزودن درس سرویسی</h3>
+                <button type="button" onclick="closeAddServiceCourseModal()" style="background:none; color:#64748b; font-size:1.8rem; padding:0; line-height:1; cursor:pointer;">&times;</button>
+            </div>
+            <div class="service-course-modal-body">
+                <input type="hidden" id="asmFacultyName">
+                <input type="hidden" id="asmDay">
+                <input type="hidden" id="asmTime">
+                <div style="background:linear-gradient(135deg, #ede9fe, #ddd6fe); padding:10px 14px; border-radius:8px; margin-bottom:14px; color:#5b21b6;">
+                    <div style="font-weight:700; font-size:1.05rem;" id="asmFacultyDisplay">🎓 —</div>
+                    <div style="font-size:0.85rem; margin-top:4px;" id="asmSlotDisplay">—</div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>نام درس *</label>
+                        <select id="asmCourseName" class="editable-input"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>دانشکده‌ی مقصد *</label>
+                        <select id="asmTargetFaculty" class="editable-input" onchange="onAsmTargetFacultyChange()"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>نام گروه مقصد *</label>
+                        <select id="asmTargetGroup" class="editable-input"></select>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>استاد *</label>
+                        <select id="asmProf" class="editable-input"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>تعداد واحد</label>
+                        <select id="asmUnitCount" class="editable-input">
+                            <option value="1">۱ واحد</option>
+                            <option value="1.5">۱.۵ واحد</option>
+                            <option value="2">۲ واحد</option>
+                            <option value="3" selected>۳ واحد</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>تعداد دانشجو (اختیاری)</label>
+                    <input type="number" id="asmStudentCount" class="editable-input" placeholder="مثلاً ۲۵ (می‌توانید خالی بگذارید)" min="0" max="500">
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>روز جلسه اول</label>
+                        <select id="asmDay1" class="editable-input"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>زمان جلسه اول</label>
+                        <select id="asmTime1" class="editable-input"></select>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>روز جلسه دوم (اختیاری)</label>
+                        <select id="asmDay2" class="editable-input"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>زمان جلسه دوم (اختیاری)</label>
+                        <select id="asmTime2" class="editable-input"></select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                        <input type="checkbox" id="asmIsLab">
+                        🧪 این درس آزمایشگاهی است
+                    </label>
+                </div>
+                <div class="form-group">
+                    <label>تاریخ امتحان (اختیاری)</label>
+                    <input type="text" id="asmExamDate" class="editable-input" placeholder="مثال: ۱۴۰۳/۰۱/۱۵" style="text-align:center;">
+                </div>
+            </div>
+            <div style="display:flex; gap:10px; margin-top:18px; padding-top:14px; border-top:2px solid var(--border-color); position:sticky; bottom:0; background:var(--bg-container); z-index:2;">
+                <button type="button" onclick="saveNewServiceCourse()" class="success-btn" style="flex:1; padding:12px;">💾 ذخیره درس سرویسی</button>
+                <button type="button" onclick="closeAddServiceCourseModal()" class="danger-btn" style="padding:12px 24px;">انصراف</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== مودال ویرایش درس سرویسی (نسخه‌ی ۴.۳.۶ — با فیلد دانشکده و گروه وابسته) ===== -->
+    <div id="editServiceCourseModal" class="setup-modal" style="display:none;">
+        <div class="modal-content service-course-modal-content" style="max-width:880px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid var(--border-color); padding-bottom:8px; margin-bottom:14px; position:sticky; top:0; background:var(--bg-container); z-index:2;">
+                <h3 style="margin:0; color:var(--modal-title-color);">✏️ ویرایش درس سرویسی</h3>
+                <button type="button" onclick="closeEditServiceCourseModal()" style="background:none; color:#64748b; font-size:1.8rem; padding:0; line-height:1; cursor:pointer;">&times;</button>
+            </div>
+            <div class="service-course-modal-body">
+                <input type="hidden" id="esmCourseId">
+                <input type="hidden" id="esmFacultyName">
+                <div style="background:linear-gradient(135deg, #fef3c7, #fde68a); padding:10px 14px; border-radius:8px; margin-bottom:14px; color:#92400e;">
+                    <div style="font-weight:700; font-size:1.05rem;" id="esmFacultyDisplay">🎓 —</div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>نام درس *</label>
+                        <select id="esmCourseName" class="editable-input"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>دانشکده‌ی مقصد *</label>
+                        <select id="esmTargetFaculty" class="editable-input" onchange="onEsmTargetFacultyChange()"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>نام گروه مقصد</label>
+                        <select id="esmTargetGroup" class="editable-input"></select>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>استاد *</label>
+                        <select id="esmProf" class="editable-input"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>تعداد دانشجو (اختیاری)</label>
+                        <input type="number" id="esmStudentCount" class="editable-input" placeholder="مثلاً ۲۵" min="0" max="500">
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>تعداد واحد</label>
+                        <select id="esmUnitCount" class="editable-input">
+                            <option value="1">۱ واحد</option>
+                            <option value="1.5">۱.۵ واحد</option>
+                            <option value="2">۲ واحد</option>
+                            <option value="3">۳ واحد</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>تاریخ امتحان (اختیاری)</label>
+                        <input type="text" id="esmExamDate" class="editable-input" placeholder="مثال: ۱۴۰۳/۰۱/۱۵" style="text-align:center;">
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>روز جلسه اول</label>
+                        <select id="esmDay1" class="editable-input"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>زمان جلسه اول</label>
+                        <select id="esmTime1" class="editable-input"></select>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>روز جلسه دوم (اختیاری)</label>
+                        <select id="esmDay2" class="editable-input"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>زمان جلسه دوم (اختیاری)</label>
+                        <select id="esmTime2" class="editable-input"></select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                        <input type="checkbox" id="esmIsLab">
+                        🧪 این درس آزمایشگاهی است
+                    </label>
+                </div>
+            </div>
+            <div style="display:flex; gap:10px; margin-top:18px; padding-top:14px; border-top:2px solid var(--border-color); position:sticky; bottom:0; background:var(--bg-container); z-index:2;">
+                <button type="button" onclick="saveEditServiceCourse()" class="success-btn" style="flex:1; padding:12px;">💾 ذخیره تغییرات</button>
+                <button type="button" onclick="deleteServiceCourseFromEditModal()" class="danger-btn" style="padding:12px 20px;">🗑️ حذف درس</button>
+                <button type="button" onclick="closeEditServiceCourseModal()" class="danger-btn" style="padding:12px 24px;">انصراف</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== مودال افزودن/ویرایش درس در دیتابیس (نسخه‌ی ۴.۳.۰) ===== -->
+    <div id="courseInDbModal" class="setup-modal" style="display:none;">
+        <div class="modal-content course-db-modal-content" style="max-width:880px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid var(--border-color); padding-bottom:8px; margin-bottom:14px; position:sticky; top:0; background:var(--bg-container); z-index:2;">
+                <h3 id="courseInDbModalTitle" style="margin:0; color:var(--modal-title-color);">➕ افزودن درس جدید به دیتابیس</h3>
+                <button type="button" onclick="closeCourseInDbModal()" style="background:none; color:#64748b; font-size:1.8rem; padding:0; line-height:1; cursor:pointer;">&times;</button>
+            </div>
+            <div class="course-db-modal-body">
+                <input type="hidden" id="cdmCourseId">
+                <div style="display:grid; grid-template-columns:2fr 1.2fr 1fr; gap:14px; margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>نام درس *</label>
+                        <input type="text" id="cdmCourseName" class="editable-input" placeholder="مثال: فیزیک پایه ۱">
+                    </div>
+                    <div class="form-group">
+                        <label>نوع درس *</label>
+                        <input type="text" id="cdmCourseType" class="editable-input" placeholder="مثال: پایه، الزامی، اختیاری" list="courseTypeList">
+                        <datalist id="courseTypeList">
+                            <option value="عمومی">عمومی</option>
+                            <option value="عمومی - مبانی نظری اسلام">عمومی - مبانی نظری اسلام</option>
+                            <option value="عمومی - اخلاق اسلامی">عمومی - اخلاق اسلامی</option>
+                            <option value="عمومی - انقلاب اسلامی">عمومی - انقلاب اسلامی</option>
+                            <option value="عمومی - تاریخ و تمدن اسلامی">عمومی - تاریخ و تمدن اسلامی</option>
+                            <option value="عمومی - آشنایی با منابع اسلامی">عمومی - آشنایی با منابع اسلامی</option>
+                            <option value="پایه">پایه</option>
+                            <option value="الزامی">الزامی</option>
+                            <option value="اختیاری">اختیاری</option>
+                        </datalist>
+                    </div>
+                    <div class="form-group">
+                        <label>تعداد واحد</label>
+                        <input type="number" id="cdmUnitCount" class="editable-input" placeholder="مثال: ۳" min="0" max="10" step="0.5">
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>پیش‌نیاز</label>
+                        <input type="text" id="cdmPrerequisites" class="editable-input" placeholder="مثال: فیزیک پایه ۱">
+                    </div>
+                    <div class="form-group">
+                        <label>هم‌نیاز</label>
+                        <input type="text" id="cdmCorequisites" class="editable-input" placeholder="مثال: ریاضی عمومی ۲">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>توضیحات</label>
+                    <textarea id="cdmDescription" class="editable-input" rows="2" placeholder="توضیحات اختیاری..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label>رئوس مطالب</label>
+                    <textarea id="cdmSyllabus" class="editable-input" rows="2" placeholder="سرفصل‌های درس..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label>منابع</label>
+                    <textarea id="cdmResources" class="editable-input" rows="2" placeholder="کتاب‌های مرجع..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label>ارزیابی</label>
+                    <textarea id="cdmAssessment" class="editable-input" rows="2" placeholder="نحوه ارزیابی..."></textarea>
+                </div>
+            </div>
+            <div style="display:flex; gap:10px; margin-top:18px; padding-top:14px; border-top:2px solid var(--border-color); position:sticky; bottom:0; background:var(--bg-container); z-index:2;">
+                <button type="button" onclick="saveCourseInDb()" class="success-btn" style="flex:1; padding:12px;">💾 ذخیره</button>
+                <button type="button" onclick="closeCourseInDbModal()" class="danger-btn" style="padding:12px 24px;">انصراف</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== مودال ورود به فضای ابری (نسخه‌ی ۴.۳.۹) ===== -->
+    <div id="loginModal" class="setup-modal" style="display:none;">
+        <div class="modal-content" style="max-width:420px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid var(--border-color); padding-bottom:8px; margin-bottom:14px;">
+                <h3 style="margin:0; color:var(--modal-title-color);">🔐 ورود به فضای ابری</h3>
+                <button type="button" onclick="closeLoginModal()" style="background:none; color:#64748b; font-size:1.8rem; padding:0; line-height:1; cursor:pointer;">&times;</button>
+            </div>
+            <div id="loginFormContainer">
+                <div class="form-group">
+                    <label>ایمیل</label>
+                    <input type="email" id="loginEmail" class="editable-input" placeholder="مثلاً: admin@khu.ac.ir" style="text-align:left; direction:ltr;">
+                </div>
+                <div class="form-group">
+                    <label>رمز عبور</label>
+                    <input type="password" id="loginPassword" class="editable-input" placeholder="رمز عبور" style="text-align:left; direction:ltr;">
+                </div>
+                <div id="loginError" style="color:#dc2626; font-size:0.85rem; min-height:1.2em; margin-bottom:8px;"></div>
+                <button type="button" id="btnDoLogin" class="success-btn" style="width:100%; padding:10px;" onclick="doLogin()">🔐 ورود</button>
+                <div style="text-align:center; margin-top:10px; font-size:0.85rem;">
+                    <a href="#" onclick="showPasswordResetView(); return false;" style="color:#2563eb; text-decoration:none;">فراموشی رمز عبور؟</a>
+                </div>
+            </div>
+            <div id="loginResetContainer" style="display:none;">
+                <p style="font-size:0.85rem; color:#64748b; margin:0 0 12px 0;">
+                    ایمیل حساب خود را وارد کنید. ایمیلی حاوی لینک تعیین رمز عبور جدید برایتان ارسال می‌شود.
+                </p>
+                <div class="form-group">
+                    <label>ایمیل</label>
+                    <input type="email" id="loginResetEmail" class="editable-input" placeholder="مثلاً: admin@khu.ac.ir" style="text-align:left; direction:ltr;">
+                </div>
+                <div id="loginResetMsg" style="font-size:0.85rem; min-height:1.2em; margin-bottom:8px;"></div>
+                <button type="button" id="btnDoPasswordReset" class="success-btn" style="width:100%; padding:10px;" onclick="doPasswordReset()">📩 ارسال ایمیل بازیابی</button>
+                <div style="text-align:center; margin-top:10px; font-size:0.85rem;">
+                    <a href="#" onclick="backToLoginView(); return false;" style="color:#2563eb; text-decoration:none;">بازگشت به ورود</a>
+                </div>
+            </div>
+            <div id="loginLoading" style="display:none; text-align:center; padding:30px;">
+                <div style="font-size:2rem;">⏳</div>
+                <div style="margin-top:8px;">در حال ورود...</div>
+            </div>
+            <div id="loginSuccess" style="display:none; text-align:center; padding:20px;">
+                <div style="font-size:2rem;">✅</div>
+                <div id="loginSuccessText" style="margin-top:8px; font-weight:600;"></div>
+            </div>
+            <div style="margin-top:14px; padding-top:10px; border-top:1px solid var(--border-color); font-size:0.8rem; color:#64748b; text-align:center;">
+                💡 برای خروج، دوباره روی دکمه‌ی «🔐 ورود» کلیک کنید.
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>

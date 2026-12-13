@@ -1,0 +1,18 @@
+/* ============================================================
+   Vazirmatn Font Face (نسخه پاک‌سازی‌شده)
+   ============================================================
+   تغییرات:
+     • فقط فونت متغیر (variable font) نگه داشته شده است.
+       ۹ فونت استاتیک حذف شدند (حدود ۴۰۰KB صرفه‌جویی).
+     • font-weight: 100 900 برای پشتیبانی از همه‌ی وزن‌ها از یک فایل.
+
+   فایل مورد نیاز در libs/vazirmatn/fonts/webfonts/Vazirmatn[wght].woff2
+   */
+
+@font-face {
+    font-family: 'Vazirmatn';
+    src: url('fonts/webfonts/Vazirmatn[wght].woff2') format('woff2-variations');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
