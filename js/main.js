@@ -825,6 +825,14 @@ function setupExportButtons() {
         };
     }
 
+    // ===== دکمه‌ی «دریافت از ابر» — بارگذاری اجباری داده‌ی منتشرشده (نسخه‌ی ۵.۰.۳) =====
+    const cloudPullBtn = document.getElementById('btnCloudPull');
+    if (cloudPullBtn) {
+        cloudPullBtn.onclick = async function() {
+            if (typeof _pullCloudOnce === 'function') _pullCloudOnce(true);
+        };
+    }
+
     // ===== دکمه‌ی «🔐 ورود» در مودال (نسخه‌ی ۴.۳.۱۰) =====
     const btnDoLogin = document.getElementById('btnDoLogin');
     if (btnDoLogin) {
