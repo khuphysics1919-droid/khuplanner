@@ -116,18 +116,46 @@ function initFirebase() {
 }
 
 // ============================================================
-// دریافت یک‌باره‌ی داده از فضای ابری (نسخه‌ی ۵.۰.۲ — برای ادمین)
+// دریافت داده از فضای ابری (نسخه‌ی ۵.۰.۳ — برای ادمین)
 // ============================================================
-// ادمین تا پیش از این نسخه هرگز داده‌ی ابر را واکشی نمی‌کرد و همیشه
-// داده‌ی محلی همان مرورگر را می‌دید. این تابع هنگام ورود ادمین، داده‌ی
-// ابر را یک‌بار می‌خواند:
-//   - اگر مرورگر خالی باشد → داده‌ی ابر بارگذاری و نمایش داده می‌شود.
-//   - اگر مرورگر داده‌ی محلی داشته باشد → داده‌ی محلی حفظ می‌شود
-//     (تا ویرایش‌های انتشار‌نشده به‌اشتباه پاک نشوند).
+// وصله‌ی ۵.۰.۲ اشکال داشت: برنامه در هر مرورگر تازه یک «ترم پیش‌فرض»
+// خالی می‌سازد، پس شمارش ترم‌های محلی هرگز صفر نمی‌شد و واکشی ابر
+// عملاً از کار می‌افتاد و ادمین فکر می‌کرد «داده‌ها منتشر نمی‌شوند».
+//
+// منطق نسخه‌ی ۵.۰.۳ — مقایسه با «برچسب همگام‌سازی»:
+//   - بعد از هر انتشار موفق، زمان انتشار در localStorage ذخیره می‌شود.
+//   - هنگام ورود ادمین: اگر برچسب ابر با برچسب ذخیره‌شده فرق داشته باشد،
+//     یعنی از این مرورگر، انتشار تازه‌تری انجام شده است → داده‌ی ابر
+//     جایگزین داده‌ی محلی می‌شود.
+//   - اگر برچسب‌ها برابر باشند → داده‌ی محلی حفظ می‌شود.
+//   - دکمه‌ی «دریافت از ابر» هر وقت ادمین بخواهد، داده‌ی ابر را
+//     اجباری بارگذاری می‌کند (force=true).
 
 let _pullCloudOnceBusy = false;
+const CLOUD_SYNC_MARKER_KEY = 'khu_planner_lastCloudSync';
 
-function _pullCloudOnce() {
+function _loadCloudDataIntoState(data) {
+    AppState.setAllTerms(data.allTerms);
+    if (data.facultyName) AppState.setFacultyName(data.facultyName);
+    if (data.currentTerm) AppState.setCurrentTerm(data.currentTerm);
+    if (data.profEmailsDatabase) AppState.setProfEmailsDatabase(data.profEmailsDatabase);
+
+    if (data.currentTerm && data.allTerms[data.currentTerm]) {
+        if (typeof loadTermData === 'function') loadTermData(data.currentTerm);
+    }
+
+    _updateCloudUI();
+    if (typeof updateHeaderTitles === 'function') updateHeaderTitles();
+    if (typeof updateTermSelector === 'function') updateTermSelector();
+    if (typeof renderViewPanels === 'function') renderViewPanels();
+    if (typeof renderLabSchedulePanel === 'function') renderLabSchedulePanel();
+    if (typeof renderServiceSchedulePanel === 'function') renderServiceSchedulePanel();
+    if (typeof EventBusInstance !== 'undefined') {
+        EventBusInstance.emit('cloudDataUpdated', { timestamp: data.lastUpdated });
+    }
+}
+
+function _pullCloudOnce(force) {
     if (!_firebaseInitialized || !_currentUser || _currentUserRole !== 'admin') return;
     if (_pullCloudOnceBusy) return;
     _pullCloudOnceBusy = true;
@@ -142,49 +170,40 @@ function _pullCloudOnce() {
         // ابر خالی است — هنوز هیچ چیز منتشر نشده
         if (!data || !data.allTerms) {
             console.log('📭 داده‌ی ابری خالی است — داده‌ی محلی حفظ شد.');
-            showMessage(
-                'وارد شدید، اما فضای ابری خالی است (هنوز هیچ داده‌ای منتشر نشده).\n\n' +
-                'اگر انتظار داشتید داده‌های قبلی موجود باشند، یعنی انتشار انجام نشده است.\n' +
-                'داده‌ی فعلی این مرورگر را با دکمه‌ی «🌐 انتشار» به ابر بفرستید.',
-                'وضعیت ابر', 'info', '☁️'
-            );
+            if (force) {
+                showMessage(
+                    'فضای ابری خالی است (هنوز هیچ داده‌ای منتشر نشده).\n\n' +
+                    'داده‌ی فعلی این مرورگر را با دکمه‌ی «انتشار» به ابر بفرستید.',
+                    'وضعیت ابر', 'info', '☁️'
+                );
+            }
             return;
         }
 
-        const localTermCount = Object.keys(AppState.allTerms || {}).length;
+        const storedMarker = localStorage.getItem(CLOUD_SYNC_MARKER_KEY);
+        const cloudMarker = data.lastUpdated || '';
+        const shouldLoad = force || (storedMarker !== cloudMarker);
 
-        // مرورگر تازه است (داده‌ی محلی خالی) → داده‌ی ابر را بارگذاری کن
-        if (localTermCount === 0) {
-            AppState.setAllTerms(data.allTerms);
-            if (data.facultyName) AppState.setFacultyName(data.facultyName);
-            if (data.currentTerm) AppState.setCurrentTerm(data.currentTerm);
-            if (data.profEmailsDatabase) AppState.setProfEmailsDatabase(data.profEmailsDatabase);
+        if (shouldLoad) {
+            _loadCloudDataIntoState(data);
+            try { localStorage.setItem(CLOUD_SYNC_MARKER_KEY, cloudMarker); } catch (e) {}
 
-            if (data.currentTerm && data.allTerms[data.currentTerm]) {
-                if (typeof loadTermData === 'function') loadTermData(data.currentTerm);
-            }
+            console.log('☁️ داده‌ی ابر بارگذاری شد (آخرین انتشار: ' + (cloudMarker || '—') + ')' + (force ? ' — دریافت اجباری.' : ' — داده‌ی ابر جدیدتر بود.'));
 
-            _updateCloudUI();
-            if (typeof updateHeaderTitles === 'function') updateHeaderTitles();
-            if (typeof updateTermSelector === 'function') updateTermSelector();
-            if (typeof renderViewPanels === 'function') renderViewPanels();
-            if (typeof renderLabSchedulePanel === 'function') renderLabSchedulePanel();
-            if (typeof renderServiceSchedulePanel === 'function') renderServiceSchedulePanel();
-            if (typeof EventBusInstance !== 'undefined') {
-                EventBusInstance.emit('cloudDataUpdated', { timestamp: data.lastUpdated });
-            }
-
-            console.log('☁️ داده‌ی منتشرشده از ابر بارگذاری شد.');
+            const reasonText = force
+                ? 'داده‌ی ابر با دستور شما جایگزین داده‌ی محلی شد.'
+                : (storedMarker === null)
+                    ? 'این اولین همگام‌سازی این مرورگر با ابر بود.'
+                    : 'از آخرین همگام‌سازی، انتشار تازه‌تری انجام شده بود.';
             showMessage(
-                'داده‌ی منتشرشده در فضای ابری بارگذاری شد.\n\n' +
-                'آخرین انتشار: ' + (data.lastUpdated ? new Date(data.lastUpdated).toLocaleString('fa-IR') : '—') + '\n' +
-                'منتشرکننده: ' + (data.updatedBy || '—') + '\n\n' +
-                'این همان داده‌ای است که استادان و بینندگان می‌بینند.',
-                'دریافت از ابر', 'success', '☁️'
+                'داده‌ی فضای ابری بارگذاری شد.\n\n' +
+                'آخرین انتشار: ' + (cloudMarker ? new Date(cloudMarker).toLocaleString('fa-IR') : '—') + '\n' +
+                'منتشرکننده: ' + (data.updatedBy || '—') + '\n\n' + reasonText,
+                force ? 'دریافت از ابر' : 'همگام‌سازی با ابر', 'success', '☁️'
             );
         } else {
-            // مرورگر داده‌ی محلی دارد → حفظ شود (خطر پاک شدن ویرایش‌های انتشار‌نشده)
-            console.log('💾 داده‌ی محلی موجود است؛ حفظ شد. آخرین انتشار ابر: ' + (data.lastUpdated || '—'));
+            // برچسب‌ها برابرند — داده‌ی محلی همین آخرین انتشار ابر است
+            console.log('💾 داده‌ی محلی همان آخرین انتشار ابر است؛ بدون تغییر ماند.');
         }
     }).catch(function(e) {
         _pullCloudOnceBusy = false;
@@ -275,6 +294,11 @@ async function publishToCloud() {
         };
 
         await ref.set(dataToPublish);
+
+        // نسخه‌ی ۵.۰.۳: ثبت برچسب همگام‌سازی — برای تشخیص «انتشار تازه‌تر»
+        // در ورودهای بعدی ادمین از مرورگرهای دیگر
+        try { localStorage.setItem(CLOUD_SYNC_MARKER_KEY, dataToPublish.lastUpdated); } catch (e) {}
+
         await showMessage(
             `✅ داده‌ها با موفقیت در فضای ابری منتشر شد.\n\n` +
             `دانشکده: ${AppState.facultyName || '—'}\n` +
@@ -588,6 +612,7 @@ function _hideAppLock() {
 function _updateCloudUI() {
     const loginBtn = document.getElementById('btnCloudLogin');
     const publishBtn = document.getElementById('btnCloudPublish');
+    const pullBtn = document.getElementById('btnCloudPull');
     const userBadge = document.getElementById('cloudUserBadge');
 
     if (loginBtn) loginBtn.style.display = '';
@@ -598,16 +623,18 @@ function _updateCloudUI() {
         if (loginBtn) loginBtn.textContent = '🚪 خروج';
 
         if (_currentUserRole === 'admin') {
-            // ادمین — دکمه‌ی انتشار نمایش داده شود
+            // ادمین — دکمه‌های انتشار و دریافت از ابر نمایش داده شوند
             if (publishBtn) publishBtn.style.display = '';
+            if (pullBtn) pullBtn.style.display = '';
             if (userBadge) {
                 userBadge.style.display = '';
                 userBadge.textContent = `👑 ${_currentUser.email}`;
                 userBadge.style.background = 'rgba(245, 158, 11, 0.3)';
             }
         } else if (_currentUserRole === 'supervisor') {
-            // supervisor — دکمه‌ی انتشار مخفی، ولی کل برنامه قابل دیدن
+            // supervisor — دکمه‌های ابری مخفی، ولی کل برنامه قابل دیدن
             if (publishBtn) publishBtn.style.display = 'none';
+            if (pullBtn) pullBtn.style.display = 'none';
             if (userBadge) {
                 userBadge.style.display = '';
                 userBadge.textContent = `👁️ ${_currentUser.email}`;
@@ -616,8 +643,9 @@ function _updateCloudUI() {
             // اعمال حالت supervisor — مخفی کردن دکمه‌های ویرایش ولی نگه‌داشتن کل برنامه
             _applySupervisorMode();
         } else {
-            // Viewer — دکمه‌ی انتشار مخفی، فقط برنامه‌ی خودش
+            // Viewer — دکمه‌های ابری مخفی، فقط برنامه‌ی خودش
             if (publishBtn) publishBtn.style.display = 'none';
+            if (pullBtn) pullBtn.style.display = 'none';
             if (userBadge) {
                 userBadge.style.display = '';
                 userBadge.textContent = `👁️ ${_currentUser.email}`;
@@ -631,6 +659,7 @@ function _updateCloudUI() {
         // کاربر وارد نشده
         if (loginBtn) loginBtn.textContent = '🔐 ورود';
         if (publishBtn) publishBtn.style.display = 'none';
+        if (pullBtn) pullBtn.style.display = 'none';
         if (userBadge) userBadge.style.display = 'none';
     }
 }
@@ -806,6 +835,7 @@ if (typeof window !== 'undefined') {
     window.cloudLogout = cloudLogout;
     window.cloudSendPasswordReset = cloudSendPasswordReset;
     window.publishToCloud = publishToCloud;
+    window._pullCloudOnce = _pullCloudOnce;
     window.isFirebaseConfigured = isFirebaseConfigured;
     window.getCurrentUserRole = getCurrentUserRole;
     window.getCurrentUserEmail = getCurrentUserEmail;
