@@ -1,6 +1,8 @@
 // ============================================================
-// FIREBASE-SYNC - همگام‌سازی ابری با Firebase (نسخه‌ی ۴.۳.۱۰)
+// FIREBASE-SYNC - همگام‌سازی ابری با Firebase (نسخه‌ی ۴.۳.۱۰ + وصله‌ی ۵.۰.۲)
 // ============================================================
+// ۵.۰.۲: افزودن _pullCloudOnce — ادمین هنگام ورود، داده‌ی ابر را یک‌بار
+//         دریافت می‌کند (پیش‌تر فقط viewer/supervisor داده را می‌گرفتند).
 // این ماژول مسئول:
 //  ۱. راه‌اندازی Firebase
 //  ۲. احراز هویت (ورود/خروج)
@@ -92,6 +94,12 @@ function initFirebase() {
                 } else if (_currentUserRole === 'supervisor') {
                     // supervisor هم داده‌ی ابری را بارگذاری کند (نسخه‌ی ۴.۴.۱)
                     _startCloudListener();
+                } else if (_currentUserRole === 'admin') {
+                    // نسخه‌ی ۵.۰.۲: ادمین هم داده‌ی ابر را یک‌بار دریافت کند.
+                    // پیش‌تر داده‌ی ابر فقط برای viewer/supervisor بارگذاری می‌شد و
+                    // ادمین در مرورگر/دستگاه تازه، برنامه را خالی می‌دید و به اشتباه
+                    // نتیجه می‌گرفت داده‌ها منتشر نشده‌اند.
+                    _pullCloudOnce();
                 }
             } else {
                 _currentUser = null;
@@ -105,6 +113,89 @@ function initFirebase() {
     } catch (e) {
         console.error('خطا در راه‌اندازی Firebase:', e);
     }
+}
+
+// ============================================================
+// دریافت یک‌باره‌ی داده از فضای ابری (نسخه‌ی ۵.۰.۲ — برای ادمین)
+// ============================================================
+// ادمین تا پیش از این نسخه هرگز داده‌ی ابر را واکشی نمی‌کرد و همیشه
+// داده‌ی محلی همان مرورگر را می‌دید. این تابع هنگام ورود ادمین، داده‌ی
+// ابر را یک‌بار می‌خواند:
+//   - اگر مرورگر خالی باشد → داده‌ی ابر بارگذاری و نمایش داده می‌شود.
+//   - اگر مرورگر داده‌ی محلی داشته باشد → داده‌ی محلی حفظ می‌شود
+//     (تا ویرایش‌های انتشار‌نشده به‌اشتباه پاک نشوند).
+
+let _pullCloudOnceBusy = false;
+
+function _pullCloudOnce() {
+    if (!_firebaseInitialized || !_currentUser || _currentUserRole !== 'admin') return;
+    if (_pullCloudOnceBusy) return;
+    _pullCloudOnceBusy = true;
+
+    const db = firebase.database();
+    const ref = db.ref(`schedule/${FACULTY_ID}`);
+
+    ref.once('value').then(function(snapshot) {
+        _pullCloudOnceBusy = false;
+        const data = snapshot.val();
+
+        // ابر خالی است — هنوز هیچ چیز منتشر نشده
+        if (!data || !data.allTerms) {
+            console.log('📭 داده‌ی ابری خالی است — داده‌ی محلی حفظ شد.');
+            showMessage(
+                'وارد شدید، اما فضای ابری خالی است (هنوز هیچ داده‌ای منتشر نشده).\n\n' +
+                'اگر انتظار داشتید داده‌های قبلی موجود باشند، یعنی انتشار انجام نشده است.\n' +
+                'داده‌ی فعلی این مرورگر را با دکمه‌ی «🌐 انتشار» به ابر بفرستید.',
+                'وضعیت ابر', 'info', '☁️'
+            );
+            return;
+        }
+
+        const localTermCount = Object.keys(AppState.allTerms || {}).length;
+
+        // مرورگر تازه است (داده‌ی محلی خالی) → داده‌ی ابر را بارگذاری کن
+        if (localTermCount === 0) {
+            AppState.setAllTerms(data.allTerms);
+            if (data.facultyName) AppState.setFacultyName(data.facultyName);
+            if (data.currentTerm) AppState.setCurrentTerm(data.currentTerm);
+            if (data.profEmailsDatabase) AppState.setProfEmailsDatabase(data.profEmailsDatabase);
+
+            if (data.currentTerm && data.allTerms[data.currentTerm]) {
+                if (typeof loadTermData === 'function') loadTermData(data.currentTerm);
+            }
+
+            _updateCloudUI();
+            if (typeof updateHeaderTitles === 'function') updateHeaderTitles();
+            if (typeof updateTermSelector === 'function') updateTermSelector();
+            if (typeof renderViewPanels === 'function') renderViewPanels();
+            if (typeof renderLabSchedulePanel === 'function') renderLabSchedulePanel();
+            if (typeof renderServiceSchedulePanel === 'function') renderServiceSchedulePanel();
+            if (typeof EventBusInstance !== 'undefined') {
+                EventBusInstance.emit('cloudDataUpdated', { timestamp: data.lastUpdated });
+            }
+
+            console.log('☁️ داده‌ی منتشرشده از ابر بارگذاری شد.');
+            showMessage(
+                'داده‌ی منتشرشده در فضای ابری بارگذاری شد.\n\n' +
+                'آخرین انتشار: ' + (data.lastUpdated ? new Date(data.lastUpdated).toLocaleString('fa-IR') : '—') + '\n' +
+                'منتشرکننده: ' + (data.updatedBy || '—') + '\n\n' +
+                'این همان داده‌ای است که استادان و بینندگان می‌بینند.',
+                'دریافت از ابر', 'success', '☁️'
+            );
+        } else {
+            // مرورگر داده‌ی محلی دارد → حفظ شود (خطر پاک شدن ویرایش‌های انتشار‌نشده)
+            console.log('💾 داده‌ی محلی موجود است؛ حفظ شد. آخرین انتشار ابر: ' + (data.lastUpdated || '—'));
+        }
+    }).catch(function(e) {
+        _pullCloudOnceBusy = false;
+        console.error('خطا در دریافت داده از ابر:', e);
+        showMessage(
+            'دریافت داده از فضای ابری ناموفق بود.\n\n' +
+            'خطا: ' + (e && e.message ? e.message : e) + '\n\n' +
+            'اگر خطای شبکه است، احتمالاً اتصال به سرورهای گوگل برقرار نیست (VPN یا هات‌اسپات را امتحان کنید).',
+            'خطای ابر', 'error', '⚠️'
+        );
+    });
 }
 
 // ============================================================
